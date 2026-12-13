@@ -4,7 +4,7 @@ import portal
 
 
 def test_service_status_marks_open_and_closed_ports(monkeypatch):
-    open_ports = {5001, 5010}
+    open_ports = {5001, 5008}
 
     def fake_create_connection(address, timeout):
         host, port = address
@@ -24,9 +24,9 @@ def test_service_status_marks_open_and_closed_ports(monkeypatch):
     assert statuses["products"]["port"] == 5003
     assert statuses["xiyou"]["port"] == 5004
     assert statuses["amazon_official_sp"]["online"] is False
-    assert statuses["amazon_official_sp"]["port"] == 8015
+    assert statuses["amazon_official_sp"]["port"] == 5007
     assert statuses["amazon_official_ads"]["online"] is True
-    assert statuses["amazon_official_ads"]["port"] == 5010
+    assert statuses["amazon_official_ads"]["port"] == 5008
 
 
 def test_status_api_returns_module_statuses(monkeypatch, authenticated_client):
@@ -60,11 +60,11 @@ def test_portal_badges_are_updated_by_status_script():
     assert 'data-service="toolkit"' in html
     assert 'data-local-url="http://127.0.0.1:5002/"' in html
     assert 'data-service="xiyou"' in html
-    assert 'data-local-url="http://127.0.0.1:5004/"' in html
+    assert 'href="3rd/xiyou/"' in html
     assert 'data-service="amazon_official_sp"' in html
-    assert 'data-local-url="http://127.0.0.1:8015/"' in html
+    assert 'data-local-url="http://127.0.0.1:5007/"' in html
     assert 'data-service="amazon_official_ads"' in html
-    assert 'data-local-url="http://127.0.0.1:5010/"' in html
+    assert 'data-local-url="http://127.0.0.1:5008/"' in html
     assert "检测中" in html
     assert "fetch('/api/status'" in html
     assert "useLocalModuleLinks" in html

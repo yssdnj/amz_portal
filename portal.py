@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from dotenv import load_dotenv
+from contextlib import asynccontextmanager
 from html import escape
 import json
 import os
@@ -14,9 +15,14 @@ import uvicorn
 from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
 
+from backfill.routes import BackfillService, install_backfill_routes
 from login_page import render_login_page
 from portal_theme import apply_theme
+from third_party_page import SOURCES, render_source
 from service_control import PROJECT_CONFIG, ServiceController
+from scheduled_tasks import ScheduledTaskMonitor
+from schedule_panel import apply_schedule_panel
+from backfill_panel import apply_backfill_panel
 
 
 load_dotenv(Path(__file__).with_name(".env"))
@@ -74,14 +80,28 @@ LOGIN_USERNAME = required_setting("PORTAL_LOGIN_USERNAME")
 LOGIN_USER_ID = user_id_for(LOGIN_USERNAME)
 LOGIN_PASSWORD = required_setting("PORTAL_LOGIN_PASSWORD")
 EXTRA_USERS = load_extra_users(os.environ.get("PORTAL_EXTRA_USERS"), LOGIN_USERNAME)
+LIMITED_USER = "howgo05"
+LIMITED_PASSWORD = os.environ.get("PORTAL_HOWGO05_PASSWORD")
+if LOGIN_USERNAME == LIMITED_USER or (LIMITED_PASSWORD and LIMITED_USER in EXTRA_USERS):
+    raise RuntimeError("Restricted account cannot also be configured in another role")
 SESSION_SECRET = required_setting("PORTAL_SESSION_SECRET")
 COOKIE_SECURE = parse_cookie_secure(os.environ.get("PORTAL_COOKIE_SECURE"))
 
 
 def configured_accounts() -> dict[str, str]:
-    return {LOGIN_USERNAME: LOGIN_PASSWORD, **EXTRA_USERS}
+    accounts = {LOGIN_USERNAME: LOGIN_PASSWORD, **EXTRA_USERS}
+    if LIMITED_PASSWORD:
+        accounts[LIMITED_USER] = LIMITED_PASSWORD
+    return accounts
 
-app = FastAPI(title="整合入口 - Amazon Tools Portal")
+
+@asynccontextmanager
+async def portal_lifespan(app):
+    app.state.backfill_service.startup()
+    yield
+
+
+app = FastAPI(title="整合入口 - Amazon Tools Portal", lifespan=portal_lifespan)
 app.add_middleware(
     SessionMiddleware,
     secret_key=SESSION_SECRET,
@@ -103,8 +123,11 @@ SERVICES = {
     "ads": {"name": "广告漏斗分析", "port": 5001},
     "toolkit": {"name": "运营工具箱", "port": 5002},
     "xiyou": {"name": "西柚关键词", "port": 5004},
-    "amazon_official_sp": {"name": "亚马逊官方SP API", "port": 8015},
-    "amazon_official_ads": {"name": "亚马逊官方广告API", "port": 5010},
+    "amazon_official_sp": {"name": "亚马逊官方SP API", "port": 5007},
+    "amazon_official_ads": {"name": "亚马逊官方广告API", "port": 5008},
+    "tiktok": {"name": "TikTok Shop OpenAPI", "port": 5009},
+    "sorftime": {"name": "Sorftime API", "port": 5005},
+    "selection": {"name": "选品开发", "port": 5006},
 }
 
 controller = ServiceController(
@@ -112,6 +135,10 @@ controller = ServiceController(
     os.environ.get("PORTAL_PROJECTS_ROOT", Path(__file__).resolve().parent.parent),
     Path(__file__).resolve().parent / ".portal-runtime",
 )
+schedule_monitor = ScheduledTaskMonitor({
+    key: {"name": service["name"], "root": str(controller.project_dir(key))}
+    for key, service in SERVICES.items()
+})
 
 
 def is_port_open(port: int, host: str = "127.0.0.1", timeout: float = 0.2) -> bool:
@@ -133,7 +160,7 @@ def get_service_statuses() -> dict[str, dict[str, object]]:
         for key, service in SERVICES.items()
     }
 
-HTML = r"""<!DOCTYPE html>
+BASE_HTML = r"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -294,6 +321,7 @@ div.card .card-name { color: var(--muted); }
   line-height: 1;
   transition: transform 0.22s;
 }
+.card-icon img { display: block; width: 38px; height: 38px; border-radius: 8px; }
 .card-name {
   font-size: 17px;
   font-weight: 700;
@@ -374,6 +402,10 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 .restart-button svg { width: 17px; height: 17px; }
 .service-message { color: var(--red); font-size: 12px; line-height: 1.6; padding: 0 24px 12px; overflow-wrap: anywhere; }
 .service-message:empty { display: none; }
+.source-row .service-controls { padding: 7px 12px; gap: 6px; flex-wrap: wrap; }
+.source-row .source-name { font-size: 12px; font-weight: 600; }
+.source-row .badge { position: static; white-space: nowrap; }
+.source-row .control-label { display: none; }
 dialog { margin: auto; width: min(420px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; background: var(--dialog-bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 24px; }
 dialog::backdrop { background: rgba(0, 0, 0, 0.65); }
 dialog h3 { font-size: 18px; overflow-wrap: anywhere; }
@@ -384,6 +416,8 @@ dialog .warning { color: var(--gold); }
 .dialog-actions .confirm-button { background: var(--success-bg); border-color: var(--success-border); color: var(--on-success); }
 @media (prefers-reduced-motion: reduce) { .switch-thumb { transition: none; } }
 </style>
+__SCHEDULE_CSS__
+__BACKFILL_CSS__
 </head>
 <body>
 
@@ -393,6 +427,7 @@ dialog .warning { color: var(--gold); }
   <span class="topbar-sub">Amazon Tools Portal &nbsp;·&nbsp; 47.84.113.76</span>
   <div class="topbar-actions">
     <span class="current-user" title="__CURRENT_USERNAME__">__CURRENT_USERNAME__</span>
+    __ACCOUNT_ROLE__
     __THEME_BUTTON__
   <button type="button" class="logout-button" id="logout-button" aria-label="退出登录" title="退出登录">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/></svg>
@@ -400,6 +435,10 @@ dialog .warning { color: var(--gold); }
   </div>
 </div>
 
+<!-- account-layout -->
+<div class="portal-layout">
+__SCHEDULE_PANEL__
+<main class="tool-modules">
 <div class="hero">
   <h2>Amazon 运营工具中心</h2>
   <p>选择下方工具开始工作</p>
@@ -437,18 +476,20 @@ dialog .warning { color: var(--gold); }
     <span class="card-arrow">↗</span>
   </a>
 
-  <!-- 西柚关键词 -->
-  <a class="card" href="/xiyou/" target="_blank" rel="noopener" data-service="xiyou" data-local-url="http://127.0.0.1:5004/">
-    <span class="badge badge-checking" data-status-badge>● 检测中</span>
-    <span class="card-icon">🍋</span>
-    <div class="card-name">西柚关键词</div>
-    <div class="card-sub">Xiyou Keyword Research</div>
-    <p class="card-desc">关键词流量分析、搜索趋势、竞品词挖掘，数据缓存加速查询</p>
-    <span class="card-arrow">↗</span>
-  </a>
+  <article class="card service-card">
+    <a class="card-link" href="3rd/xiyou/" target="_blank" rel="noopener">
+      <span class="card-icon" aria-hidden="true"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg></span>
+      <div class="card-name">第三方数据源</div>
+      <div class="card-sub">Third-party data sources</div>
+      <p class="card-desc">西柚关键词分析与 Sorftime 多平台商品、关键词和类目数据</p>
+      <span class="card-arrow">↗</span>
+    </a>
+    <div class="source-row" data-service="xiyou" data-name="西柚关键词"></div>
+    <div class="source-row" data-service="sorftime" data-name="Sorftime API"></div>
+  </article>
 
   <!-- 亚马逊官方SP API -->
-  <a class="card" href="/amazon-official-sp/" target="_blank" rel="noopener" data-service="amazon_official_sp" data-local-url="http://127.0.0.1:8015/">
+  <a class="card" href="/amazon-official-sp/" target="_blank" rel="noopener" data-service="amazon_official_sp" data-local-url="http://127.0.0.1:5007/">
     <span class="badge badge-checking" data-status-badge>● 检测中</span>
     <span class="card-icon">🛍️</span>
     <div class="card-name">亚马逊官方SP API</div>
@@ -458,7 +499,7 @@ dialog .warning { color: var(--gold); }
   </a>
 
   <!-- 亚马逊官方广告API -->
-  <a class="card" href="/amazon-official-ads/" target="_blank" rel="noopener" data-service="amazon_official_ads" data-local-url="http://127.0.0.1:5010/">
+  <a class="card" href="/amazon-official-ads/" target="_blank" rel="noopener" data-service="amazon_official_ads" data-local-url="http://127.0.0.1:5008/">
     <span class="badge badge-checking" data-status-badge>● 检测中</span>
     <span class="card-icon">🔗</span>
     <div class="card-name">亚马逊官方广告API</div>
@@ -467,14 +508,25 @@ dialog .warning { color: var(--gold); }
     <span class="card-arrow">↗</span>
   </a>
 
+  <!-- TikTok Shop OpenAPI -->
+  <a class="card" href="/tiktok/" target="_blank" rel="noopener" data-service="tiktok" data-local-url="http://127.0.0.1:5009/reference/">
+    <span class="badge badge-checking" data-status-badge>● 检测中</span>
+    <span class="card-icon" aria-hidden="true"><img width="38" height="38" alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAC4jAAAuIwF4pT92AAAC/ElEQVR42u3XWUhUcRTH8TtzZ5xRJ1PH0Wm1KHOYLNuhxSiEFiorWiiKigkLood6MCyShHYMWoweoh7aC2kTo9JcSK1UCk2iHhRMxtw1SZt07r3fRNQc6Elnxhd/cN7uhc//4Zz/+QvdUbqL4aoRwAhgSABx1CjM+w4w5WgSUxOPEzJzFmqvAkLDWJ6Zy9sOB2VdTvKv3iJGF+xdwKrXObTKMgBU1XJ+dqz3Ac2STF8q014QZTQPHwAFXj15xpTZcxC0Wm8CXFNqr+Hg/UdY1m3AR1B5B6A4OkFR6IsEVN55js0wcegAlU6Pz9QI/BbH4DtvAYJGRG0KdQE43xTx/fIt2hua6M+jTJIDI4cAUKsxLFnK5MvXWJ1fxLGKKlILiomfFI2fyewCkB9nc9E0gx3zY3ifdIG2hy9xJqaSHDRIgEqjwbjbxpLCEm40NFPX5exvt8LodQSHjmXlAIDyNJezwdaef42CyDK9EVtAOAv1QYMDjF4Tx9LiUrJ//sIllXYKZq79L+Cc0eqeOaAJCSHywWPuNrYAgCQj5ZbgSLxC7fYjPJmwiMAwDwIMy2PZWv6NFqcEgPN5HlXW9ST4TyJaNDBOrUPb0wUeAhht8aTU1APAny7adx3nkH84rm0Y6jmAaf8B7je1AkD7b6rjDhIl+rsCzGNYlZX3D5CWxblgNwECN27mbn1T/3itOXYJq8rX5Ru/hYvZ9KmcNkkCQEp9SHJAhHsA2mkWTn7+Ql+kqhoOr9+KoNcjaH3QWayE37hNir0OBaCziw7bCfb4jnMPQBBFYs+cp2XAaG1obSUpPYNlN2+zIreQU9U/aOydDXJBKRXWOKxag/uuY/2EiVzPyWNgFKBRVqh3SkgAgGyvx7ElgbOBFtSCyr37wPhICxnpGdDbjq4aBfnjVxzbEkkzzcUs6jyzE5pHB5GyMx77vXSkd2Xwobyn5RwJF6mYtann5GGizrNLqbq7onwCiDdFcHpsNKeMVvb6jWe6xoBaUI28C0YAQwMMZ/0FmrrK3uRP9CwAAAAASUVORK5CYII="></span>
+    <div class="card-name">TikTok Shop OpenAPI</div>
+    <div class="card-sub">TikTok Shop OpenAPI</div>
+    <p class="card-desc">店铺接口速查与实时调用，支持订单、商品等生产数据查询</p>
+    <span class="card-arrow">↗</span>
+  </a>
+
   <!-- 选品开发 -->
-  <div class="card">
-    <span class="badge badge-soon">开发中</span>
+  <a class="card" href="/selection/" target="_blank" rel="noopener" data-service="selection" data-local-url="http://127.0.0.1:5006/">
+    <span class="badge badge-checking" data-status-badge>● 检测中</span>
     <span class="card-icon">🔍</span>
     <div class="card-name">选品开发</div>
     <div class="card-sub">Product Selection</div>
-    <p class="card-desc">市场调研、竞品分析、蓝海选品决策支持系统</p>
-  </div>
+    <p class="card-desc">浏览美国站类目树，查看 Top 100 快照、月度趋势并比较子类目</p>
+    <span class="card-arrow">↗</span>
+  </a>
 
   <!-- Listing 制作 -->
   <div class="card">
@@ -496,6 +548,8 @@ dialog .warning { color: var(--gold); }
 
 </div>
 
+</main>
+</div>
 <div class="footer">Amazon Tools Portal &nbsp;·&nbsp; 整合入口 &nbsp;·&nbsp; 2026</div>
 
 <dialog id="restart-dialog" aria-labelledby="restart-title">
@@ -509,6 +563,7 @@ dialog .warning { color: var(--gold); }
     </div>
   </form>
 </dialog>
+__BACKFILL_DIALOG__
 <script>
 let serviceStatuses = {};
 let controlSettings = {};
@@ -529,6 +584,8 @@ function initializeControls() {
     link.className = 'card-link';
     link.before(card);
     card.append(link);
+  });
+  document.querySelectorAll('.grid [data-service]').forEach((card) => {
     const controls = document.createElement('div');
     controls.className = 'service-controls';
     // Lucide rotate-cw icon, ISC license: https://lucide.dev/license
@@ -538,6 +595,16 @@ function initializeControls() {
       <span class="restart-wrap" tabindex="0"><button type="button" class="restart-button" aria-label="重启" disabled>
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
       </button></span>`;
+    if (card.classList.contains('source-row')) {
+      const name = document.createElement('span');
+      name.className = 'source-name';
+      name.textContent = card.dataset.name;
+      const badge = document.createElement('span');
+      badge.className = 'badge badge-checking';
+      badge.dataset.statusBadge = '';
+      badge.textContent = '检测中';
+      controls.prepend(name, badge);
+    }
     const message = document.createElement('p');
     message.className = 'service-message';
     message.setAttribute('role', 'status');
@@ -569,12 +636,12 @@ function renderStatus(card, service) {
   badge.textContent = '● ' + label;
   toggle.setAttribute('aria-checked', String(service.online));
   toggle.disabled = busy || !controlSettings.enabled || (!service.online && !service.can_start);
-  toggle.title = !controlSettings.enabled ? '服务器尚未启用管理员控制' : !service.online && !service.can_start ? '项目目录不存在或系统不支持' : (service.online ? '暂停' : '启动');
+  toggle.title = !controlSettings.enabled ? '当前账号没有启停权限' : !service.online && !service.can_start ? '项目目录不存在或系统不支持' : (service.online ? '暂停' : '启动');
   toggle.setAttribute('aria-label', service.name + '：' + (service.online ? '暂停' : '启动'));
   card.querySelector('.control-label').textContent = busy ? label : service.online ? '已开启' : '已关闭';
-  restart.disabled = busy || !controlSettings.enabled || !service.can_restart;
+  restart.disabled = busy || !controlSettings.can_restart || !service.can_restart;
   restart.setAttribute('aria-label', '重启' + service.name);
-  restart.parentElement.title = controlSettings.platform !== 'Linux' ? '重启仅支持 Linux 服务端' : !controlSettings.enabled ? '服务器尚未启用管理员控制' : !service.can_restart ? '项目目录下未找到 deploy.sh' : '重启';
+  restart.parentElement.title = !controlSettings.can_restart ? '仅管理员可重启服务' : controlSettings.platform !== 'Linux' ? '重启仅支持 Linux 服务端' : !service.can_restart ? '项目目录下未找到 deploy.sh' : '重启';
   card.querySelector('.service-message').textContent = service.error || '';
 }
 
@@ -588,13 +655,13 @@ async function refreshStatuses() {
     const data = await response.json();
     serviceStatuses = data.services || {};
     controlSettings = data.controls || {};
-    document.querySelectorAll('.service-card').forEach((card) => {
+    document.querySelectorAll('.grid [data-service]').forEach((card) => {
       const service = serviceStatuses[card.dataset.service];
       if (!service) throw new Error('missing service status');
       renderStatus(card, service);
     });
   } catch (error) {
-    document.querySelectorAll('.service-card').forEach((card) => {
+    document.querySelectorAll('.grid [data-service]').forEach((card) => {
       const badge = card.querySelector('[data-status-badge]');
       badge.className = 'badge badge-checking';
       badge.textContent = '● 状态未知';
@@ -654,6 +721,8 @@ document.getElementById('logout-button').addEventListener('click', async () => {
   location.assign(result.redirect);
 });
 
+__BACKFILL_SCRIPT__
+__SCHEDULE_SCRIPT__
 initializeControls();
 useLocalModuleLinks();
 refreshStatuses();
@@ -662,6 +731,12 @@ setInterval(refreshStatuses, 3000);
 
 </body>
 </html>"""
+
+HTML = apply_backfill_panel(apply_schedule_panel(BASE_HTML))
+MEMBER_HTML = BASE_HTML
+for slot in ("__SCHEDULE_CSS__", "__BACKFILL_CSS__", "__SCHEDULE_PANEL__",
+             "__BACKFILL_DIALOG__", "__BACKFILL_SCRIPT__", "__SCHEDULE_SCRIPT__"):
+    MEMBER_HTML = MEMBER_HTML.replace(slot, "")
 
 
 def external_prefix(request: Request) -> str:
@@ -706,8 +781,29 @@ def safe_next_path(candidate: str | None, prefix: str) -> str:
     return candidate
 
 
-def render_portal_page(username: str) -> str:
-    return apply_theme(HTML).replace("__CURRENT_USERNAME__", escape(username, quote=True))
+def render_portal_page(username: str, *, local: bool = False) -> str:
+    page = HTML if username == LOGIN_USERNAME else MEMBER_HTML
+    if username == LIMITED_USER:
+        # Reuse the themed header only. Do not send other modules or management scripts.
+        header, _ = MEMBER_HTML.split("<!-- account-layout -->", 1)
+        tiktok, market, selection = ("http://127.0.0.1:5009/reference/", "http://127.0.0.1:5009/market/",
+                                     "http://127.0.0.1:5006/") if local else ("tiktok/", "market/", "selection/")
+        page = header + f"""
+<main class="tool-modules"><div class="hero"><h2>Amazon 运营工具中心</h2></div><div class="grid">
+  <article class="card service-card"><a class="card-link" href="{selection}">
+    <span class="card-icon" aria-hidden="true">🔍</span><div class="card-name">选品开发</div>
+    <div class="card-sub">Product Selection</div></a></article>
+  <article class="card service-card"><a class="card-link" href="{tiktok}">
+    <span class="card-icon" aria-hidden="true">🛍️</span><div class="card-name">TikTok Shop OpenAPI</div>
+    <div class="card-sub">TikTok Shop</div></a><a class="card-link" href="{market}">市场数据</a></article>
+</div></main><script>
+document.getElementById('logout-button').onclick = async () => {{
+  const r = await fetch('api/auth/logout', {{method:'POST'}});
+  if (r.ok) location.assign((await r.json()).redirect);
+}};
+</script></body></html>"""
+    role = '<small class="account-role">管理员</small>' if username == LOGIN_USERNAME else ""
+    return apply_theme(page).replace("__ACCOUNT_ROLE__", role).replace("__CURRENT_USERNAME__", escape(username, quote=True))
 
 
 def session_username(request: Request) -> str | None:
@@ -727,6 +823,24 @@ def require_session(request: Request) -> str:
     if username is None:
         raise HTTPException(401, "请先登录")
     return username
+
+
+def require_full_access(request: Request) -> str:
+    username = require_session(request)
+    if username == LIMITED_USER:
+        raise HTTPException(403, "该账号无权访问此项目")
+    return username
+
+
+def require_admin(request: Request) -> str:
+    username = require_session(request)
+    if username != LOGIN_USERNAME:
+        raise HTTPException(403, "仅管理员可执行此操作")
+    return username
+
+
+install_backfill_routes(app, require_session=require_session, primary_username=LOGIN_USERNAME,
+                        service=BackfillService())
 
 
 @app.get("/login", response_class=HTMLResponse)
@@ -753,11 +867,22 @@ def login(payload: LoginRequest, request: Request):
     request.session["authenticated"] = True
     request.session["user_id"] = user_id_for(verified_username)
     prefix = external_prefix(request)
-    return {"redirect": safe_next_path(payload.next, prefix)}
+    target = safe_next_path(payload.next, prefix)
+    if verified_username == LIMITED_USER:
+        roots = tuple(prefix + "/" + name + "/" for name in ("selection", "tiktok", "market"))
+        if not urlsplit(target).path.startswith(roots):
+            target = prefix_root(prefix)
+    return {"redirect": target}
 
 
 @app.get("/api/auth/check", status_code=204)
 def auth_check(request: Request):
+    require_full_access(request)
+    return Response(status_code=204)
+
+
+@app.get("/api/auth/check-projects", status_code=204)
+def allowed_project_check(request: Request):
     require_session(request)
     return Response(status_code=204)
 
@@ -789,21 +914,50 @@ def index(request: Request):
             f"{prefix}/login?next={quote(root, safe='/')}",
             status_code=302,
         )
-    return HTMLResponse(render_portal_page(username), headers={"Cache-Control": "no-store"})
+    local = (not external_prefix(request) and request.url.hostname in {"127.0.0.1", "localhost"}
+             and request.url.port == 5000)
+    return HTMLResponse(render_portal_page(username, local=local), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/3rd/{provider}/", response_class=HTMLResponse)
+def third_party_source(request: Request, provider: str):
+    if provider not in SOURCES:
+        raise HTTPException(404)
+    prefix = external_prefix(request)
+    if session_username(request) is None:
+        return RedirectResponse(f"{prefix}/login?next={prefix}/3rd/{provider}/", status_code=302)
+    require_full_access(request)
+    local = not prefix and request.url.hostname in {"127.0.0.1", "localhost"} and request.url.port == 5000
+    return HTMLResponse(render_source(provider, local=local), headers={"Cache-Control": "no-store"})
+
+
+def can_toggle_services(username: str) -> bool:
+    return username in (LOGIN_USERNAME, "howgo04")
 
 
 @app.get("/api/status")
 def status(request: Request):
-    require_session(request)
+    username = require_full_access(request)
     return {"services": get_service_statuses(), "controls": {
         "platform": platform.system(),
-        "enabled": True,
+        "enabled": can_toggle_services(username),
+        "can_restart": username == LOGIN_USERNAME,
     }}
+
+
+@app.get("/api/schedules")
+def schedules(request: Request):
+    require_admin(request)
+    return JSONResponse(schedule_monitor.snapshot(), headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/services/{service_id}/{action}", status_code=202)
 def control_service(service_id: str, action: str, request: Request):
-    require_session(request)
+    if action in {"start", "stop"}:
+        if not can_toggle_services(require_full_access(request)):
+            raise HTTPException(403, "当前账号没有启停权限")
+    else:
+        require_admin(request)
     origin = request.headers.get("origin")
     if request.headers.get("x-portal-control") != "1" or (origin and urlsplit(origin).hostname != request.url.hostname):
         raise HTTPException(403, "不允许跨站操作")

@@ -43,7 +43,7 @@ def test_amazon_page_and_api_prefixes_have_their_own_auth_behavior():
         "/amazon/products/api/",
         "/amazon/ads/api/",
         "/amazon/toolkit/api/",
-        "/amazon/xiyou/api/",
+        "/amazon/3rd/xiyou/view/api/",
         "/amazon/official-sp/api/",
         "/amazon/official-ads/api/",
     ]
@@ -51,7 +51,7 @@ def test_amazon_page_and_api_prefixes_have_their_own_auth_behavior():
         "/amazon/products/",
         "/amazon/ads/",
         "/amazon/toolkit/",
-        "/amazon/xiyou/",
+        "/amazon/3rd/xiyou/view/",
         "/amazon/official-sp/",
         "/amazon/official-ads/",
         "/amazon/",

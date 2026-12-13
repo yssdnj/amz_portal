@@ -18,7 +18,7 @@ def test_portal_shows_sp_api_card_between_xiyou_and_ads_api():
     assert xiyou_index < sp_api_index < ads_api_index
     assert 'href="/amazon-official-sp/"' in source
     assert 'data-service="amazon_official_sp"' in source
-    assert '"amazon_official_sp": {"name": "亚马逊官方SP API", "port": 8015}' in source
+    assert '"amazon_official_sp": {"name": "亚马逊官方SP API", "port": 5007}' in source
     assert "Amazon Selling Partner API" in source
 
 
@@ -28,7 +28,7 @@ def test_nginx_proxies_sp_api_and_rewrites_absolute_asset_paths():
     assert "location = /amazon-official-sp" in config
     assert "return 301 /amazon-official-sp/;" in config
     assert "location /amazon-official-sp/" in config
-    assert "proxy_pass http://127.0.0.1:8015/;" in config
+    assert "proxy_pass http://127.0.0.1:5007/;" in config
     assert "sub_filter_once off;" in config
     assert "sub_filter_types application/javascript text/css;" in config
     assert """sub_filter "'/api/" "'/amazon-official-sp/api/";""" in config

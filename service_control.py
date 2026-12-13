@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -22,8 +23,12 @@ PROJECT_CONFIG = {
     "xiyou": {"project": "xiyou_api", "command": ["start.py"]},
     "amazon_official_sp": {"project": "amazon_sp_api", "command": ["start.py"]},
     "amazon_official_ads": {"project": "amazon_ads_api", "command": [
-        "-m", "flask", "--app", "app", "run", "--host", "127.0.0.1", "--port", "5010",
+        "-m", "flask", "--app", "app", "run", "--host", "127.0.0.1", "--port", "5008",
     ]},
+    "tiktok": {"project": "tiktok-dev-api", "command": ["app.py"]},
+    "sorftime": {"project": "sorftime_api", "command": ["app.py"]},
+    "selection": {"project": "selection_platform", "command": ["start.py"],
+                  "python_version": "3.12", "port_env": "SELECTION_PORT"},
 }
 
 
@@ -199,6 +204,9 @@ class ServiceController:
 
     def _spawn(self, key, command, cwd):
         options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {"start_new_session": True}
+        port_env = self.services[key].get("port_env")
+        if port_env:
+            options["env"] = {**os.environ, port_env: str(self.services[key]["port"])}
         with (self.runtime_dir / f"{key}.log").open("ab") as log:
             return subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL,
                                     stdout=log, stderr=subprocess.STDOUT, **options)
@@ -225,10 +233,17 @@ class ServiceController:
             return
         project = self.project_dir(key)
         cwd = project / self.services[key].get("cwd", "")
-        suffix = "Scripts/python.exe" if os.name == "nt" else "bin/python"
-        candidates = [base / env / suffix for base in (cwd, project) for env in (".venv", "venv")]
-        python = next((str(path) for path in candidates if path.is_file()), sys.executable)
-        process = self._spawn(key, [python, *self.services[key]["command"]], cwd)
+        version = self.services[key].get("python_version")
+        if version:
+            launcher = shutil.which("py.exe" if os.name == "nt" else f"python{version}")
+            if not launcher:
+                raise RuntimeError(f"未找到项目要求的系统 Python {version} 启动器")
+            python = [launcher, f"-{version}"] if os.name == "nt" else [launcher]
+        else:
+            suffix = "Scripts/python.exe" if os.name == "nt" else "bin/python"
+            candidates = [base / env / suffix for base in (cwd, project) for env in (".venv", "venv")]
+            python = [next((str(path) for path in candidates if path.is_file()), sys.executable)]
+        process = self._spawn(key, [*python, *self.services[key]["command"]], cwd)
         self.processes[key] = process
         try:
             self._wait_online(key, process)
