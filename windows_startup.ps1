@@ -2,11 +2,9 @@ $ErrorActionPreference = "Stop"
 
 $PortalDir = "D:\python\amz_portal"
 $PythonExe = "C:\Users\Windows\AppData\Local\Python\bin\python.exe"
-$PortalScript = Join-Path $PortalDir "portal.py"
+$GuardScript = Join-Path $PortalDir "portal_guard.ps1"
 $RuntimeDir = Join-Path $PortalDir ".portal-runtime"
 $StartupLog = Join-Path $RuntimeDir "startup.log"
-$PortalOutLog = Join-Path $RuntimeDir "portal.out.log"
-$PortalErrorLog = Join-Path $RuntimeDir "portal.err.log"
 
 $NginxRoot = "D:\Personal\investment\stock\stock-portal"
 $NginxExe = Join-Path $NginxRoot "runtime\nginx\nginx.exe"
@@ -37,26 +35,33 @@ function Test-LocalPort {
     }
 }
 
+# The observer is independent of both the web process and the shared gateway.
+try {
+    & (Join-Path $PortalDir "scheduler\start_shadow.ps1")
+}
+catch {
+    Write-StartupLog "Scheduler observer could not start. Check the local scheduler status."
+}
+
 try {
     if (Test-LocalPort -Port 5000) {
         Write-StartupLog "Portal already listening on port 5000."
     }
-    else {
+    if (Test-Path -LiteralPath (Join-Path $RuntimeDir "portal.maintenance")) {
+        Write-StartupLog "Portal guard skipped for maintenance."
+    } else {
         if (-not (Test-Path -LiteralPath $PythonExe)) {
             throw "Python executable not found: $PythonExe"
         }
-        if (-not (Test-Path -LiteralPath (Join-Path $PortalDir ".env"))) {
-            throw "Portal environment file not found: $PortalDir\.env"
+        if (-not (Test-Path -LiteralPath $GuardScript)) {
+            throw "Portal guard not found: $GuardScript"
         }
-
         Start-Process `
-            -FilePath $PythonExe `
-            -ArgumentList $PortalScript `
+            -FilePath "powershell.exe" `
+            -ArgumentList "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", ('"{0}"' -f $GuardScript), "-PythonExe", ('"{0}"' -f $PythonExe) `
             -WorkingDirectory $PortalDir `
-            -RedirectStandardOutput $PortalOutLog `
-            -RedirectStandardError $PortalErrorLog `
             -WindowStyle Hidden
-        Write-StartupLog "Portal start requested on port 5000."
+        Write-StartupLog "Portal guard requested on port 5000."
     }
 
     if (Get-Process -Name nginx -ErrorAction SilentlyContinue) {

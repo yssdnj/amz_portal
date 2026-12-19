@@ -1,0 +1,223 @@
+{
+  "layers": [
+    {
+      "id": "store_data",
+      "no": "01",
+      "name": "店铺授权数据",
+      "desc": "卖家后台授权，含私域经营数据与官方类目数据（高敏）"
+    },
+    {
+      "id": "public_data",
+      "no": "02",
+      "name": "第三方公共数据",
+      "desc": "无店铺隐私，市场/关键词/竞品/供应链行情（关注额度）"
+    },
+    {
+      "id": "apps",
+      "no": "03",
+      "name": "自研业务工具",
+      "desc": "消费上述数据或报表的日常运营应用"
+    },
+    {
+      "id": "harness_agent",
+      "no": "04",
+      "name": "Harness 与 Agent",
+      "desc": "Skill 库、MCP 额度、每日巡检与三级授权（规划中）",
+      "planned": true
+    }
+  ],
+  "platforms": [
+    { "id": "amazon", "name": "Amazon" },
+    { "id": "tiktok", "name": "TikTok" },
+    { "id": "multi", "name": "多平台" },
+    { "id": "shopify", "name": "Shopify", "planned": true },
+    { "id": "instagram", "name": "Instagram", "planned": true }
+  ],
+  "projects": [
+    {
+      "id": "products",
+      "name": "产品列表",
+      "platform": "amazon",
+      "layer": "apps",
+      "type": "web",
+      "access": ["Web"],
+      "capabilities": ["商品"],
+      "status_note": "待重构：基于 SP API + 领星 API",
+      "data_sources": ["规划迁移至 SP API + 领星"],
+      "port": 5003,
+      "project": "product_catalog",
+      "command": ["start.py"],
+      "entry": "products/",
+      "local_url": "http://127.0.0.1:5003/"
+    },
+    {
+      "id": "ads",
+      "name": "广告漏斗分析",
+      "platform": "amazon",
+      "layer": "apps",
+      "type": "web",
+      "access": ["Web"],
+      "capabilities": ["广告"],
+      "status_note": "已接入中台「广告管理 → 广告漏斗分析」",
+      "data_sources": ["Amazon Ads API"],
+      "port": 5001,
+      "project": "ads_dashboard",
+      "cwd": "ads_funnel",
+      "command": ["-m", "uvicorn", "api.main:app", "--host", "127.0.0.1", "--port", "5001"],
+      "entry": "ads/",
+      "local_url": "http://127.0.0.1:5001/"
+    },
+    {
+      "id": "toolkit",
+      "name": "运营工具箱",
+      "platform": "amazon",
+      "layer": "apps",
+      "type": "web",
+      "access": ["Web"],
+      "capabilities": ["运营工具"],
+      "status_note": "暂保留，后续按需迁入中台",
+      "port": 5002,
+      "project": "amazon_toolkit",
+      "command": ["app.py"],
+      "entry": "toolkit/",
+      "local_url": "http://127.0.0.1:5002/"
+    },
+    {
+      "id": "xiyou",
+      "name": "西柚关键词",
+      "platform": "amazon",
+      "layer": "public_data",
+      "type": "web",
+      "access": ["API", "MCP"],
+      "usage_hint": "MCP 为主 · 批量落库用 API",
+      "mcp_server": "xydc-mcp",
+      "capabilities": ["关键词", "流量"],
+      "port": 5004,
+      "project": "xiyou_api",
+      "command": ["start.py"],
+      "entry": "3rd/xiyou/",
+      "local_url": "http://127.0.0.1:5004/"
+    },
+    {
+      "id": "amazon_official_sp",
+      "name": "亚马逊官方SP API",
+      "platform": "amazon",
+      "layer": "store_data",
+      "type": "web",
+      "access": ["API", "MCP"],
+      "usage_hint": "批量落库走 API · 工作流辅助用 MCP",
+      "mcp_server": "sp-api-workflow",
+      "capabilities": ["订单", "库存", "商品"],
+      "port": 5007,
+      "project": "amazon_sp_api",
+      "command": ["start.py"],
+      "entry": "official-sp/",
+      "local_url": "http://127.0.0.1:5007/"
+    },
+    {
+      "id": "amazon_official_ads",
+      "name": "亚马逊官方广告API",
+      "platform": "amazon",
+      "layer": "store_data",
+      "type": "web",
+      "access": ["API"],
+      "usage_hint": "纯 API（广告明细定时落库）",
+      "capabilities": ["广告"],
+      "port": 5008,
+      "project": "amazon_ads_api",
+      "command": ["-m", "flask", "--app", "app", "run", "--host", "127.0.0.1", "--port", "5008"],
+      "entry": "official-ads/",
+      "local_url": "http://127.0.0.1:5008/"
+    },
+    {
+      "id": "tiktok",
+      "name": "TikTok Shop OpenAPI",
+      "platform": "tiktok",
+      "layer": "store_data",
+      "type": "web",
+      "access": ["API"],
+      "usage_hint": "纯 API（店铺订单 + 市场采集）",
+      "capabilities": ["订单", "市场"],
+      "port": 5009,
+      "project": "tiktok-dev-api",
+      "command": ["app.py"],
+      "entry": "tiktok/",
+      "local_url": "http://127.0.0.1:5009/reference/",
+      "links": [
+        {
+          "name": "市场数据",
+          "entry": "market/",
+          "local_url": "http://127.0.0.1:5009/market/"
+        }
+      ]
+    },
+    {
+      "id": "sorftime",
+      "name": "Sorftime API",
+      "platform": "multi",
+      "layer": "public_data",
+      "type": "web",
+      "access": ["API", "MCP"],
+      "usage_hint": "覆盖 Amazon / TikTok / 1688 / 社媒等 7 平台（共用积分池）· MCP 为主，批量扫类目用 API",
+      "mcp_servers": ["sorftime_amazon", "sorftime_tiktok", "sorftime_1688", "sorftime_social"],
+      "capabilities": ["Amazon", "TikTok", "1688", "社媒", "Walmart/Shopee/Temu"],
+      "port": 5005,
+      "project": "sorftime_api",
+      "command": ["app.py"],
+      "entry": "3rd/sorftime/",
+      "local_url": "http://127.0.0.1:5005/"
+    },
+    {
+      "id": "selection",
+      "name": "选品开发",
+      "platform": "amazon",
+      "layer": "apps",
+      "type": "web",
+      "access": ["Web"],
+      "capabilities": ["选品"],
+      "data_sources": ["Sorftime Amazon", "Sorftime 1688 MCP"],
+      "port": 5006,
+      "project": "selection_platform",
+      "command": ["start.py"],
+      "python_version": "3.12",
+      "port_env": "SELECTION_PORT",
+      "entry": "selection/",
+      "local_url": "http://127.0.0.1:5006/"
+    },
+    {
+      "id": "lingxing",
+      "name": "领星 ERP",
+      "platform": "amazon",
+      "layer": "store_data",
+      "type": "client",
+      "access": ["API", "MCP"],
+      "usage_hint": "落库用 API · 临时查用 MCP",
+      "mcp_server": "lingxing-mcp",
+      "capabilities": ["ERP", "利润", "广告"],
+      "project": "lingxing_api",
+      "outputs_dir": "outputs"
+    },
+    {
+      "id": "sif",
+      "name": "SIF",
+      "platform": "amazon",
+      "layer": "public_data",
+      "type": "mcp",
+      "access": ["MCP"],
+      "usage_hint": "纯 MCP（按需查流量与额度）",
+      "mcp_server": "sif-mcp",
+      "capabilities": ["关键词", "广告结构", "竞品流量"]
+    },
+    {
+      "id": "sellersprite",
+      "name": "卖家精灵 (SellerSprite)",
+      "platform": "amazon",
+      "layer": "public_data",
+      "type": "mcp",
+      "access": ["MCP"],
+      "usage_hint": "纯 MCP（按需查 ABA 与趋势）",
+      "mcp_server": "ss_mcp",
+      "capabilities": ["选品", "ABA趋势", "销量预估"]
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+/* Ads Management view styles (inherits Console theme variables) */
+
+.ads-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ads-popout-btn {
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.ads-popout-btn[hidden] {
+  display: none;
+}
+
+.ads-frame-wrap {
+  position: relative;
+  width: 100%;
+  height: calc(100vh - 96px);
+  min-height: 680px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.ads-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #f0f2f5;
+}
+
+.ads-frame-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 13px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.ads-frame-loading[hidden] {
+  display: none;
+}
+
+.ads-empty-card {
+  padding: 32px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  text-align: center;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.ads-empty-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ads-empty-desc {
+  font-size: 12.5px;
+  max-width: 520px;
+  line-height: 1.6;
+}
+
+@media (max-width: 760px) {
+  .ads-frame-wrap {
+    height: calc(100vh - 110px);
+    min-height: 520px;
+  }
+}
+
+@media (max-width: 640px) {
+  .ads-frame-wrap {
+    height: calc(100dvh - 116px);
+    min-height: 480px;
+  }
+}

@@ -232,6 +232,13 @@ class PlanStore:
             now = self._now()
             _require(now < datetime.fromisoformat(plan["expires_at_utc"]), "PLAN_EXPIRED")
             _require(self._active_id(connection) is None, "BACKFILL_BUSY")
+            # The scheduler UI shares this SQLite transaction and the same single worker slot.
+            if connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='scheduler_repairs'"
+            ).fetchone():
+                _require(not connection.execute(
+                    "SELECT 1 FROM scheduler_repairs WHERE status IN ('queued','running','waiting')"
+                ).fetchone(), "BACKFILL_BUSY")
             preview = json.loads(plan["preview_json"])
             if validate_new is not None:
                 validate_new(deepcopy({key: preview[key] for key in _PREVIEW_PUBLIC}), now)

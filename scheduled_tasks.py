@@ -17,12 +17,20 @@ import time
 TASK_KINDS = {
     "AmazonAdsApi-Web": ("网页服务", None, None),
     "AmazonAdsApiDailySpSync": ("日报同步", "SP", "US"),
-    "AmazonAdsApiDailyUkSpReports": ("日报同步", "SP", "UK"),
+    "AmazonAdsApiDailySpSyncUK": ("日报同步", "SP", "UK"),
     "AmazonAdsApiDailySbSync": ("日报同步", "SB", "US"),
     "AmazonAdsApiDailySbSyncUK": ("日报同步", "SB", "UK"),
+    "AmazonAdsApiSpMorningCheckAndRecovery": ("晨检与补拉", "SP", None),
+    "AmazonAdsApiSbMorningCheckAndRecovery": ("晨检与补拉", "SB", None),
+    "US ／ UK SP 定时拉取结果": ("晨检与补拉", "SP", None),
+    "US ／ UK SB 定时拉取结果": ("晨检与补拉", "SB", None),
     "AmazonInfluencerOrderDailySync": ("达人订单同步", None, None),
     "AmazonPromotionDailySync": ("促销数据同步", None, None),
+    "AmazonPromotionCatalogDailySync": ("促销配置增量同步", None, None),
+    "AmazonPromotionCatalogWeeklySync": ("促销配置全量校准", None, None),
+    "AmazonPromotionOrderAttributionDailySync": ("促销关联订单反算", None, None),
     "AmazonReportWeekly-US": ("报表刷新", None, "US"),
+    "AmazonReportWeekly-UK": ("报表刷新", None, "UK"),
     "TikTok market collect": ("市场数据采集", None, None),
 }
 
@@ -164,7 +172,9 @@ def ads_run_stages(root, previous, product, country):
         start = datetime.fromisoformat(previous).replace(tzinfo=None, microsecond=0)
         end = start + timedelta(seconds=60)
         prefix = ("daily_sync" if country == "US" else "daily_sync_uk") if product == "SP" else f"sb_daily_sync_{country}_[0-9]*"
-        logs = Path(root) / "logs"
+        logs = Path(root).resolve() / "logs"
+        if logs.is_symlink() or logs.resolve() != logs:
+            return []
         matches = []
         for minute in {start.strftime("%Y%m%d_%H%M"), end.strftime("%Y%m%d_%H%M")}:
             for path in logs.glob(f"{prefix}_{minute}??.summary.json"):
@@ -173,6 +183,8 @@ def ads_run_stages(root, previous, product, country):
                     matches.append(path)
         if len(matches) == 1:
             path = matches[0]
+            if path.is_symlink() or not path.is_file():
+                return []
             stat = path.stat()
             return [dict(role=r, date=d, status=s) for r, d, s in
                     _read_ads_stages(path, stat.st_mtime_ns, stat.st_size, product, country)]
@@ -217,6 +229,11 @@ def build_snapshot(payload, projects, now=None):
             "retry_count": int(raw.get("restart_count") or 0),
             "retry_interval": duration_label(raw.get("restart_interval")),
         }
+        if project == "amazon_official_ads" and raw.get("ads_key"):
+            task["ads_key"] = raw["ads_key"]
+        if raw.get("repair_key") in ("weekly-us", "weekly-uk", "sp-api-promotions",
+                                     "sp-api-influencer-amazon", "selection-weekly", "tiktok-market"):
+            task["repair_key"] = raw["repair_key"]
         if project == "amazon_official_ads" and TASK_KINDS.get(raw.get("name")) == ("日报同步", product, country):
             task["stages"] = (ads_run_stages(projects[project].get("root"), previous, product, country)
                               if not running and outcome in {"success", "failed", "interrupted"} else [])
@@ -269,7 +286,8 @@ class ScheduledTaskMonitor:
                         str(powershell), "-NoProfile", "-NonInteractive", "-File",
                         str(Path(__file__).with_suffix(".ps1")), "-ProjectRootsJson",
                         json.dumps({key: p["root"] for key, p in self.projects.items()}),
-                    ], check=True, capture_output=True, text=True, encoding="utf-8-sig", errors="replace", timeout=15, **options)
+                    ], check=True, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                        encoding="utf-8-sig", errors="replace", timeout=15, **options)
                     payload = json.loads(response.stdout)
                     if not isinstance(payload, dict) or not isinstance(payload.get("tasks"), list):
                         raise ValueError("Invalid scheduler response")

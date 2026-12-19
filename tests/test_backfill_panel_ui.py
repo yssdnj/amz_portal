@@ -18,7 +18,7 @@ PLAN = "00000000-0000-4000-8000-000000000001"
 RUN = "00000000-0000-4000-8000-000000000002"
 IDS = {
     "ads-sp-us": r"\AmazonAdsApiDailySpSync",
-    "ads-sp-uk": r"\AmazonAdsApiDailyUkSpReports",
+    "ads-sp-uk": r"\AmazonAdsApiDailySpSyncUK",
     "ads-sb-us": r"\AmazonAdsApiDailySbSync",
     "ads-sb-uk": r"\AmazonAdsApiDailySbSyncUK",
     "sp-api-promotions": r"\AmazonPromotionDailySync",

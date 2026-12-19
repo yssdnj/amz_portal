@@ -10,7 +10,7 @@ from .contracts import TaskSpec
 _TASKS = {
     task.key: task for task in (
         TaskSpec("ads-sp-us", "amazon_official_ads", "\\AmazonAdsApiDailySpSync", "ads", "SP", "US", "411773750468707", "America/Los_Angeles"),
-        TaskSpec("ads-sp-uk", "amazon_official_ads", "\\AmazonAdsApiDailyUkSpReports", "ads", "SP", "UK", "1933207301971003", "Europe/London"),
+        TaskSpec("ads-sp-uk", "amazon_official_ads", "\\AmazonAdsApiDailySpSyncUK", "ads", "SP", "UK", "1933207301971003", "Europe/London"),
         TaskSpec("ads-sb-us", "amazon_official_ads", "\\AmazonAdsApiDailySbSync", "ads", "SB", "US", "411773750468707", "America/Los_Angeles"),
         TaskSpec("ads-sb-uk", "amazon_official_ads", "\\AmazonAdsApiDailySbSyncUK", "ads", "SB", "UK", "1933207301971003", "Europe/London"),
         TaskSpec("sp-api-promotions", "amazon_official_sp", "\\AmazonPromotionDailySync", "promotion", None, "US", None, "Asia/Shanghai"),

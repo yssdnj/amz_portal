@@ -13,23 +13,9 @@ import time
 
 import psutil
 
+from registry import REGISTRY, project_config
 
-PROJECT_CONFIG = {
-    "products": {"project": "product_catalog", "command": ["start.py"]},
-    "ads": {"project": "ads_dashboard", "cwd": "ads_funnel", "command": [
-        "-m", "uvicorn", "api.main:app", "--host", "127.0.0.1", "--port", "5001",
-    ]},
-    "toolkit": {"project": "amazon_toolkit", "command": ["app.py"]},
-    "xiyou": {"project": "xiyou_api", "command": ["start.py"]},
-    "amazon_official_sp": {"project": "amazon_sp_api", "command": ["start.py"]},
-    "amazon_official_ads": {"project": "amazon_ads_api", "command": [
-        "-m", "flask", "--app", "app", "run", "--host", "127.0.0.1", "--port", "5008",
-    ]},
-    "tiktok": {"project": "tiktok-dev-api", "command": ["app.py"]},
-    "sorftime": {"project": "sorftime_api", "command": ["app.py"]},
-    "selection": {"project": "selection_platform", "command": ["start.py"],
-                  "python_version": "3.12", "port_env": "SELECTION_PORT"},
-}
+PROJECT_CONFIG = project_config(REGISTRY)
 
 
 class ServiceController:

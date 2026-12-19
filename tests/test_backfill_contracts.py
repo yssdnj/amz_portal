@@ -4,6 +4,7 @@ from dataclasses import FrozenInstanceError, fields, replace
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+import subprocess
 import sys
 from uuid import UUID
 
@@ -18,7 +19,7 @@ DIGEST = "a" * 64
 RECORD_ID = "5f660334-e0fa-4eb0-93e3-f511d82575b2"
 TASKS = (
     ("ads-sp-us", "amazon_official_ads", "\\AmazonAdsApiDailySpSync", "ads", "SP", "US", "411773750468707", "America/Los_Angeles"),
-    ("ads-sp-uk", "amazon_official_ads", "\\AmazonAdsApiDailyUkSpReports", "ads", "SP", "UK", "1933207301971003", "Europe/London"),
+    ("ads-sp-uk", "amazon_official_ads", "\\AmazonAdsApiDailySpSyncUK", "ads", "SP", "UK", "1933207301971003", "Europe/London"),
     ("ads-sb-us", "amazon_official_ads", "\\AmazonAdsApiDailySbSync", "ads", "SB", "US", "411773750468707", "America/Los_Angeles"),
     ("ads-sb-uk", "amazon_official_ads", "\\AmazonAdsApiDailySbSyncUK", "ads", "SB", "UK", "1933207301971003", "Europe/London"),
     ("sp-api-promotions", "amazon_official_sp", "\\AmazonPromotionDailySync", "promotion", None, "US", None, "Asia/Shanghai"),
@@ -223,6 +224,12 @@ def test_resolved_bridge_path_cannot_escape_selected_project(projects, monkeypat
 
 
 def test_contracts_do_not_import_portal_or_read_project_files(projects, monkeypatch):
+    # The shared fixtures already loaded portal. Check module imports in a clean interpreter.
+    subprocess.run([sys.executable, "-B", "-c",
+                    "import sys, backfill.catalog, backfill.contracts; assert 'portal' not in sys.modules"],
+                   cwd=Path(__file__).resolve().parents[1], check=True)
+    monkeypatch.delitem(sys.modules, "portal", raising=False)
+
     def forbidden(*args, **kwargs):
         pytest.fail("Contracts may inspect existence, never open project files")
     monkeypatch.setattr(builtins, "open", forbidden)

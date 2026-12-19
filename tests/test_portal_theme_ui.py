@@ -85,6 +85,8 @@ def test_theme_keyboard_focus_and_offline_icons(page):
     page.on("request", lambda req: external.append(req.url) if not req.url.startswith("http://127.0.0.1:5000") else None)
     setup_page(page)
     page.keyboard.press("Tab")
+    expect(page.get_by_role("link", name="中台控制台")).to_be_focused()
+    page.keyboard.press("Tab")
     expect(theme_button(page)).to_be_focused()
     assert theme_button(page).evaluate("el => getComputedStyle(el).outlineStyle") != "none"
     page.keyboard.press("Enter")

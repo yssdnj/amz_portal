@@ -3,3 +3,9 @@ __pycache__/
 .env
 .test-runs/
 .portal-runtime/
+logs/
+*.db
+*.sqlite3
+.impeccable/
+.ruff_cache/
+.superpowers/

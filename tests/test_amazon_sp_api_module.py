@@ -9,6 +9,8 @@ def read_project_file(name: str) -> str:
 
 
 def test_portal_shows_sp_api_card_between_xiyou_and_ads_api():
+    from portal import SERVICES
+
     source = read_project_file("portal.py")
 
     xiyou_index = source.index("西柚关键词")
@@ -18,7 +20,7 @@ def test_portal_shows_sp_api_card_between_xiyou_and_ads_api():
     assert xiyou_index < sp_api_index < ads_api_index
     assert 'href="/amazon-official-sp/"' in source
     assert 'data-service="amazon_official_sp"' in source
-    assert '"amazon_official_sp": {"name": "亚马逊官方SP API", "port": 5007}' in source
+    assert SERVICES["amazon_official_sp"] == {"name": "亚马逊官方SP API", "port": 5007}
     assert "Amazon Selling Partner API" in source
 
 

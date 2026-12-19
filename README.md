@@ -159,7 +159,35 @@ PORTAL_EXTRA_USERS='{"example-user":"replace-with-a-unique-password"}'
 
 退出登录清除浏览器 Cookie。本项目继续使用原有签名会话，不提供复制保存的旧 Cookie 的服务端即时撤销。
 
-### 本地运行与验证
+## 门户与中台控制台
+
+- **旧版首页**：网关 `/amazon/`，本机 `http://127.0.0.1:5000/`。
+- **中台控制台（v1）**：网关 `/amazon/console/`，本机 `http://127.0.0.1:5000/console/`（顶部「旧版首页」和「中台控制台」按钮可互相切换；受限账号 `howgo05` 不可访问控制台）。
+- **项目注册中心**：所有业务服务与客户端数据源（含 `lingxing_api`）统一登记在 `registry/projects.json`，按「平台 × 分层（数据层 / 应用层 / Harness 层 / Agent 层）」组织。
+
+### 库存管理 / 物流商
+
+在中台控制台选择「库存管理 → 物流商」，或打开[本机物流商页面](http://127.0.0.1:5000/console/?inventory=carriers)。网关使用 `/amazon/console/?inventory=carriers`。管理员和运营账号均可查询。
+
+- 锦联国际默认查询近 30 天的预报单，单次最多 90 天。点击「本月」查询当月 1 日至今天，点击「上月」查询上一个完整自然月。也可用最多 50 个客户单号查询。全局站点切换会筛选目的国，英国使用 GB。日期筛选、运单列表、轨迹详情与 CSV 统一使用北京时间。
+- 预报单和实际运单按客户单号关联。展开「查看轨迹」核对物流节点与逐箱入库数据。FBA 接收数量来自上次同步的本地货件，按站点和货件号精确匹配。物流签收和亚马逊接收分别统计。CSV 导出当前筛选结果的全部页。
+- 「运费试算」读取锦联收货点和实时报价。没有报价时页面会提示更换收货点或调整重量。「可用渠道」支持按代码或名称检索。查询和试算不会创建、取消或修改订单。
+
+在服务端 `.env` 设置 `PORTAL_JINLIAN_API_KEY`、`PORTAL_JINLIAN_PARTNER_CODE`、`PORTAL_JINLIAN_APP_SECRET`，重启门户生效。未配置只影响锦联查询。接口签名在服务端完成，无需向浏览器提供密钥。
+
+### 调度中心（全部任务、广告批次和补拉记录）
+
+管理员登录中台控制台，打开「调度中心」。网关路径为 `/amazon/scheduler/`，本机路径为 `/scheduler/`。普通及受限账号无访问权限。定时和重试仍由 Windows 负责，打开页面、查看历史、刷新都不会拉取广告数据、补跑或发送飞书。
+
+- 「全部任务」按业务分类。按项目、站点、来源、状态或关键字定位工作，打开详情核对任务内容、执行日志、最新业务日期和重试情况。多个触发器按一个登记计数，按需服务单列。另展示已核实的项目内检查和三条指定的 Codex 监控配置。
+- 「手动补拉」可选站点、业务日或已结束周、具体内容和必要的积分预算。核对可补、跳过、受阻及影响后，管理员输入 `Confirm` 才会创建作业。完整内容自动跳过。到「补拉记录」查看核验结果或取消剩余项。原调度来源独立运行。见[补拉范围与验收步骤](docs/ads-scheduler-operations.md#manual-repairs)。
+- 旧版 Portal 仍在运行时，静态页面会读取原有的管理员清单接口，只在当前网页会话保留观察记录。新版 Portal 启动后，在观察标记启用期间约每分钟采样一次，记录保存在 `.portal-runtime/scheduler-windows-runs.json`。
+- SP、SB 各显示美国站、英国站和次日晨检。按北京时间，当天首个启用的同步任务到点前，页面默认显示上一计划日，到点后切换到当天。可查最近 90 天，每项详情向前列出最多 7 个计划日。
+- 排查时先看当前 Windows 状态，再看所选批次的执行记录、D−1 和 D−8 核验及飞书回执。缺口按组计数，已得到的晨检结论优先。回执只代表送达。缺日志、账户或日期不符时不能据此判断已完成。
+- 数据来自原有计划任务快照和本机广告项目的日志、汇总及回执。独立进程每分钟采集一次，超过 3 分钟标记过期。对照记录和操作审计在 Portal 本地单独保存。浏览器关闭后继续观察。
+- P2 单条暂停与恢复、P3 单条接管与回退已提供代码和隔离演练。观察期间只可预览，未授予执行权。达到天数也不会自动切换。已启用观察的 MWL 可用 `& .\scheduler\start_shadow.ps1` 拉起观察进程，用 `python -B -X utf8 -m scheduler.worker --status` 核查。停观察仅撤下本机 `scheduler.shadow.enabled` 标记，不动六项计划。详见[操作与回退手册](docs/ads-scheduler-operations.md)。
+
+## 本地运行与验证
 
 ```bash
 python -m pip install -r requirements.txt
@@ -168,3 +196,15 @@ python -m pytest tests -q --basetemp .test-runs/pytest-simple-login -p no:cachep
 ```
 
 门户应保持单个 worker 运行，操作锁和执行状态保存在该进程中。Windows 支持启动/暂停，重启按钮禁用。
+
+### Windows 门户恢复
+
+登录时，`windows_startup.ps1` 在当前用户下启动 `portal_guard.ps1`，守护脚本独占本目录的锁，只负责端口 5000 的单 worker 门户。它不启动业务项目、Nginx 或同步任务。已有监听时只等待，进程退出后按 3、10、30、60、300 秒退避，连续稳定运行 5 分钟后重置。守护启动禁用开发热重载，并启用 Python 故障栈记录。
+
+- 日志：`.portal-runtime/portal.guard.log` 记录进程号与退出码，`portal.guard.err.log` 记录异常，`portal.guard.out.log` 记录请求。上一次运行的日志后缀为 `.previous`。
+- 维护停机：先在 `.portal-runtime` 下创建空文件 `portal.maintenance`，再停门户。标记存在时不会自动拉起，登录也会跳过门户守护。标记本身不会中断运行中的请求。
+- 维护结束：移除标记，在项目根目录运行以下命令，仅启动门户守护，不触发其他启动逻辑：
+
+```powershell
+Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','"D:\python\amz_portal\portal_guard.ps1"'
+```

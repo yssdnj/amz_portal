@@ -28,7 +28,7 @@
 | `amazon_official_ads` | 亚马逊官方广告 API | 5008 | `/amazon/official-ads/` |
 | `tiktok` | TikTok Shop / 市场数据 | 5009 | `/amazon/tiktok/`、`/amazon/market/` |
 
-项目目录与启动入口见 `service_control.py` 的 `PROJECT_CONFIG` 和 README。
+项目目录与启动入口见 `registry/projects.json`（`service_control.py` 的 `PROJECT_CONFIG` 与 `portal.py` 的 `SERVICES` 均由此加载）。
 
 ## 用户与配置
 - `.env`（不进 Git，MWL 上的值与本机不同）：`PORTAL_LOGIN_USERNAME`、`PORTAL_LOGIN_PASSWORD`、`PORTAL_SESSION_SECRET`、`PORTAL_COOKIE_SECURE`、`PORTAL_EXTRA_USERS`（JSON 附加账号）、`PORTAL_HOWGO05_PASSWORD`（可选）。缺少必填项时门户拒绝启动。
@@ -40,7 +40,9 @@
 ## 文件说明
 | 文件 | 说明 |
 |---|---|
-| `portal.py` | FastAPI 主应用，内联 HTML，登录、状态、启停、计划任务 API |
+| `registry/` | 统一项目注册中心（`projects.json` 与校验加载器，单一配置源） |
+| `console/` | 插件式管理控制台（`/console/` 页面、概览接口、SQLite 审计日志 `audit.py`） |
+| `portal.py` | FastAPI 主应用，登录、状态、启停、计划任务 API 与各插件挂载 |
 | `login_page.py` / `portal_theme.py` | 登录页、明暗主题 |
 | `service_control.py` | 项目启动/暂停/重启（重启仅 Linux） |
 | `scheduled_tasks.py` / `.ps1` / `schedule_panel.py` | 只读采集并展示 Windows 计划任务 |
@@ -61,3 +63,10 @@ python -m pytest tests -q --basetemp .test-runs/pytest-local -p no:cacheprovider
 - `proxy_pass http://127.0.0.1:<port>/`（带尾斜杠）剥离 location 前缀；子项目前端需使用相对路径。
 - 无尾斜杠入口 308 重定向到带斜杠版本，防止相对 URL 解析错位。
 - 长任务和 SSE 依赖关闭缓冲和 3600s 超时：线上由网关的 `snippets/proxy-common.conf` 统一设置（本地测试副本在 `.test-runs/snippets/`），`amazon.conf` 中不再单独设置；`nginx.conf` 示例在 toolkit location 中设置。
+
+## 前端响应式规范（PC + Mobile 双端兼容）
+- **双端一等公民**：所有现有页面及后续新增/修改页面必须同时兼容 PC 端与移动端（以 `≤900px` 平板抽屉导航、`≤640px` 手机小屏、`390px` 窄屏为基准），不得只做 PC 端。
+- **零整页横向溢出**：禁止页面根容器出现横向滚动条；宽数据表与宽 SVG/柱状图必须包裹独立横向滚动容器（`overflow-x: auto; -webkit-overflow-scrolling: touch;`）。
+- **工具栏与筛选区**：顶部操作栏、筛选栏、按钮组与标签条必须支持 `flex-wrap: wrap`，在 `≤640px` 下取消固定 `min-width`（改为 `min-width: 0`）并允许搜索框撑满整行。
+- **布局降维**：`≤640px` 下，环形图 + 图例由左右并排改为上下堆叠，KPI 卡片网格收敛为 2 列（`repeat(2, minmax(0, 1fr))`），多列卡片/诊断卡/表单网格收敛为单列（`1fr`）。
+- **浮层与弹窗**：弹窗、抽屉、浮条、提示框在 `≤640px` 下宽度不得超过 `calc(100vw - 20px)`。

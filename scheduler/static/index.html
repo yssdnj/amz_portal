@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>调度中心</title>
+  <script>
+    // Restore the Portal preference before the stylesheet can paint the page.
+    (() => {
+      const key = "amazon-portal-theme";
+      const root = document.documentElement;
+      function apply(value) {
+        const light = value === "light";
+        root.dataset.theme = light ? "light" : "dark";
+        const button = document.querySelector("[data-theme-toggle]");
+        if (button) {
+          button.title = light ? "切换到深色" : "切换到浅色";
+          button.setAttribute("aria-label", button.title);
+        }
+      }
+      function restore() {
+        try { apply(localStorage.getItem(key)); } catch (_) {}
+      }
+      restore();
+      document.addEventListener("DOMContentLoaded", () => {
+        apply(root.dataset.theme);
+        document.querySelector("[data-theme-toggle]").addEventListener("click", () => {
+          apply(root.dataset.theme === "dark" ? "light" : "dark");
+          try { localStorage.setItem(key, root.dataset.theme); } catch (_) {}
+        });
+      });
+      window.addEventListener("storage", event => {
+        if (event.key === key || event.key === null) restore();
+      });
+      window.addEventListener("pageshow", event => { if (event.persisted) restore(); });
+    })();
+  </script>
+  <link rel="stylesheet" href="static/scheduler.css">
+  <script src="static/scheduler.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <path id="calendar" d="M14 21H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v4M7 2v4m9-4v4M3 9h17M23 17a5 5 0 1 1-10 0 5 5 0 1 1 10 0M18 14.5V17l1.5 1"/>
+    <path id="enabled" d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7 12l3 3 7-7"/>
+    <path id="paused" d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9.5 8v8m5-8v8"/>
+    <path id="running" d="M2 12h5l3-9 4 18 3-9h5"/>
+    <path id="gap" d="M13.7 4 22 18a2 2 0 0 1-2 3H4a2 2 0 0 1-2-3L10.3 4a2 2 0 0 1 3.4 0M12 10v4m0 3v.1"/>
+    <path id="notice" d="M13 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v6M2 6l10 7 10-7m-5 10 5 5m0-5-5 5"/>
+    <path id="SP" d="m12 2 10 5v10l-10 5-10-5V7zm0 20V12L2 7m10 5 10-5M7 4.5l10 5"/>
+    <path id="SB" d="M7 7 20 2v17L7 14H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3v7m-2 0 2 7h4l-2-6m11-8a4 4 0 0 1 0 7"/>
+    <path id="chevron" d="m9 6 6 6-6 6"/>
+    <path id="desk-search" d="M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5"/>
+    <path id="desk-fetch" d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>
+    <path id="desk-list" d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5"/>
+    <path id="desk-server" d="M3 3h18v7H3zM3 14h18v7H3zM7 6.5h.5M7 17.5h.5"/>
+    <path id="desk-close" d="m6 6 12 12M6 18 18 6"/>
+  </defs>
+</svg>
+<header>
+  <div class="wrap row">
+    <a href="../console/" aria-label="返回控制台"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>控制台</a>
+    <h1><svg viewBox="0 0 24 24"><use href="#calendar"/></svg>调度中心</h1>
+    <span class="tag" id="mode">只读</span>
+    <div class="row controls">
+      <label for="planned"><span id="day-prefix"></span>计划日</label><input type="date" id="planned" required>
+      <button id="refresh"><svg viewBox="0 0 24 24"><path d="M20 10a8.5 8.5 0 1 0-1 7m1-13v6h-6"/></svg>刷新</button>
+      <button type="button" class="theme-button" data-theme-toggle aria-label="切换到浅色" title="切换到浅色">
+        <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+        <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6.25 6.25 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="row title">
+    <h2 id="headline"></h2>
+    <span id="totals"></span>
+    <span id="stamp"></span>
+  </div>
+  <div id="message" role="status">正在读取调度信息…</div>
+  <div class="row toolbar">
+    <select id="project" aria-label="项目" hidden></select>
+    <select id="country" aria-label="站点">
+      <option value="">全部站点</option>
+      <option value="US">美国站</option>
+      <option value="UK">英国站</option>
+    </select>
+    <div id="products" role="group" aria-label="任务组">
+      <button aria-pressed="true" value="">全部任务组</button><button value="SP" aria-pressed="false">SP</button><button value="SB" aria-pressed="false">SB</button>
+    </div>
+    <a id="jump" href="#inventory" hidden>查看只读任务<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m7-7-7 7-7-7"/></svg></a>
+  </div>
+  <section id="ads" aria-label="Amazon Ads API">
+    <div class="row section-head">
+      <h2 id="ads-title" hidden>Amazon Ads API</h2>
+      <span id="scope"></span>
+      <button id="current" hidden>回到当前</button>
+    </div>
+    <section id="monitor" aria-label="调度监控" aria-live="polite"></section>
+    <section id="metrics" aria-label="项目概览"></section>
+    <div id="groups"></div>
+    <section id="gaps" aria-label="遗留缺口" hidden>
+      <button type="button" id="gap-toggle" aria-controls="gap-report" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chevron"/></svg>
+        <strong>遗留缺口</strong><small>近 90 个计划日 · 只读</small>
+      </button>
+      <div id="gap-report" hidden>
+        <div class="row">
+          <div id="gap-status" role="status"></div>
+          <button type="button" id="gap-query">重新查询</button>
+        </div>
+        <ul id="gap-list"></ul>
+      </div>
+    </section>
+  </section>
+  <section id="inventory" aria-label="Windows 只读任务" tabindex="-1"></section>
+  <section id="audit" aria-label="操作记录"></section>
+</main>
+<dialog aria-labelledby="task-title">
+  <div class="row panel-head">
+    <h2 id="task-title"></h2>
+    <button id="close" aria-label="关闭详情" autofocus><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div id="panel">
+    <div id="windows"></div>
+    <div id="projection"></div>
+    <section id="management" aria-label="单项操作"></section>
+    <h3>近 7 个计划日</h3>
+    <div id="history" role="group" aria-label="近 7 个计划日"></div>
+    <div id="detail" aria-live="polite"></div>
+  </div>
+</dialog>
+<template id="desk-shell">
+  <nav id="desk-nav" aria-label="调度视图">
+    <button value="tasks">全部任务</button>
+    <button value="ads">广告批次</button>
+    <button value="records">补拉记录</button>
+  </nav>
+  <div id="desk">
+    <section id="desk-list-view" aria-label="任务总览">
+      <div class="desk-top">
+        <div>
+          <h2>任务总览<span id="desk-count"></span></h2>
+          <div class="desk-sub"><span id="desk-sources"></span><button id="desk-coverage">数据来源</button></div>
+        </div>
+        <button id="desk-start" class="desk-primary" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#desk-fetch"/></svg>手动补拉
+        </button>
+      </div>
+      <div id="desk-metrics" role="group" aria-label="按任务状态筛选"></div>
+      <div id="desk-filters">
+        <label class="desk-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#desk-search"/></svg>
+          <input id="desk-query" type="search" aria-label="搜索任务" placeholder="搜索任务、项目或内容" autocomplete="off">
+        </label>
+        <select id="desk-category" aria-label="分类"></select>
+        <select id="desk-project" aria-label="项目"></select>
+        <select id="desk-country" aria-label="站点">
+          <option value="">全部站点</option><option value="US">美国站</option><option value="UK">英国站</option>
+        </select>
+        <select id="desk-source" aria-label="来源"></select>
+        <select id="desk-status" aria-label="状态"></select>
+        <button id="desk-reset">重置</button>
+      </div>
+      <div class="desk-info"><span id="desk-results" role="status"></span><span id="desk-time"></span></div>
+      <div id="desk-tasks"></div>
+    </section>
+    <section id="desk-history" aria-label="手动补拉记录" hidden>
+      <div class="desk-top">
+        <div><h2>补拉记录</h2><p>最近 30 次手动补拉 · 北京时间</p></div>
+        <button id="desk-new" disabled>手动补拉</button>
+      </div>
+      <div id="desk-records"></div>
+    </section>
+  </div>
+  <dialog id="desk-panel" aria-labelledby="desk-title">
+    <div class="row panel-head">
+      <h2 id="desk-title"></h2>
+      <button aria-label="关闭" id="desk-close-panel" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#desk-close"/></svg></button>
+    </div>
+    <div id="desk-body"></div>
+    <div id="desk-actions"></div>
+  </dialog>
+</template>
+</body>
+</html>

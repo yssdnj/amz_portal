@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from contextlib import asynccontextmanager
 from html import escape
 import json
+import logging
 import os
 from pathlib import Path
 import platform
@@ -21,8 +22,20 @@ from portal_theme import apply_theme
 from third_party_page import SOURCES, render_source
 from service_control import PROJECT_CONFIG, ServiceController
 from scheduled_tasks import ScheduledTaskMonitor
+from scheduler import install_scheduler_routes
 from schedule_panel import apply_schedule_panel
 from backfill_panel import apply_backfill_panel
+from registry import REGISTRY, web_services
+from console import install_console_routes
+from console.audit import AuditLog
+from catalog import CatalogService, default_catalog_store, install_catalog_routes
+from inventory import InventoryService, default_inventory_store, install_inventory_routes
+from launch import default_launch_store, install_launch_routes
+from ads import install_ads_routes
+from ads_tools import AdsToolsService, install_ads_tools_routes
+from ffc import default_ffc_store, install_ffc_routes
+from promotions import PromotionCatalogStore, PromotionsStore, install_promotions_routes
+from notify import NotifyConfigStore, NotifyService, WecomBotService, install_notify_routes
 
 
 load_dotenv(Path(__file__).with_name(".env"))
@@ -98,10 +111,28 @@ def configured_accounts() -> dict[str, str]:
 @asynccontextmanager
 async def portal_lifespan(app):
     app.state.backfill_service.startup()
-    yield
+    app.state.catalog_service.start_auto_scheduler()
+    app.state.wecom_bot_service.boot_check()
+    try:
+        yield
+    finally:
+        app.state.wecom_bot_service.stop()
+        app.state.notify_service.shutdown()
+        app.state.catalog_service.stop_auto_scheduler()
 
 
 app = FastAPI(title="整合入口 - Amazon Tools Portal", lifespan=portal_lifespan)
+app.state.audit_log = AuditLog(Path(__file__).resolve().parent / ".portal-runtime" / "audit.sqlite3")
+app.state.catalog_service = CatalogService(default_catalog_store())
+app.state.inventory_service = InventoryService(default_inventory_store(), catalog_store=app.state.catalog_service.store)
+app.state.launch_store = default_launch_store()
+app.state.ads_tools_service = AdsToolsService()
+app.state.notify_store = NotifyConfigStore()
+app.state.wecom_bot_service = WecomBotService(app.state.notify_store)
+app.state.notify_service = NotifyService(
+    app.state.notify_store,
+    wecom_bot_service=app.state.wecom_bot_service,
+)
 app.add_middleware(
     SessionMiddleware,
     secret_key=SESSION_SECRET,
@@ -118,17 +149,7 @@ class LoginRequest(BaseModel):
     password: str
     next: str | None = None
 
-SERVICES = {
-    "products": {"name": "产品列表", "port": 5003},
-    "ads": {"name": "广告漏斗分析", "port": 5001},
-    "toolkit": {"name": "运营工具箱", "port": 5002},
-    "xiyou": {"name": "西柚关键词", "port": 5004},
-    "amazon_official_sp": {"name": "亚马逊官方SP API", "port": 5007},
-    "amazon_official_ads": {"name": "亚马逊官方广告API", "port": 5008},
-    "tiktok": {"name": "TikTok Shop OpenAPI", "port": 5009},
-    "sorftime": {"name": "Sorftime API", "port": 5005},
-    "selection": {"name": "选品开发", "port": 5006},
-}
+SERVICES = web_services(REGISTRY)
 
 controller = ServiceController(
     {key: {**service, **PROJECT_CONFIG[key]} for key, service in SERVICES.items()},
@@ -208,6 +229,8 @@ body {
 }
 .topbar-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; min-width: 0; }
 .current-user { min-width: 0; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); }
+.console-link { font-size: 12px; color: var(--accent); text-decoration: none; padding: 5px 10px; border: 1px solid var(--border); border-radius: 6px; white-space: nowrap; }
+.console-link:hover { background: var(--hover-bg); }
 @media (max-width: 540px) {
   .topbar { padding: 12px 16px; gap: 8px; }
   .topbar-sub { display: none; }
@@ -426,6 +449,7 @@ __BACKFILL_CSS__
   <span class="topbar-title">整合入口</span>
   <span class="topbar-sub">Amazon Tools Portal &nbsp;·&nbsp; 47.84.113.76</span>
   <div class="topbar-actions">
+    __CONSOLE_LINK__
     <span class="current-user" title="__CURRENT_USERNAME__">__CURRENT_USERNAME__</span>
     __ACCOUNT_ROLE__
     __THEME_BUTTON__
@@ -803,7 +827,8 @@ document.getElementById('logout-button').onclick = async () => {{
 }};
 </script></body></html>"""
     role = '<small class="account-role">管理员</small>' if username == LOGIN_USERNAME else ""
-    return apply_theme(page).replace("__ACCOUNT_ROLE__", role).replace("__CURRENT_USERNAME__", escape(username, quote=True))
+    console_link = "" if username == LIMITED_USER else '<a class="console-link" href="console/">中台控制台</a>'
+    return apply_theme(page).replace("__CONSOLE_LINK__", console_link).replace("__ACCOUNT_ROLE__", role).replace("__CURRENT_USERNAME__", escape(username, quote=True))
 
 
 def session_username(request: Request) -> str | None:
@@ -935,6 +960,94 @@ def can_toggle_services(username: str) -> bool:
     return username in (LOGIN_USERNAME, "howgo04")
 
 
+def _record_audit(username: str, target: str, action: str, result: str, detail: str = "") -> None:
+    try:
+        app.state.audit_log.record(username, target, action, result, detail)
+    except Exception:
+        logging.exception("Failed to write audit log: %s %s %s", username, target, action)
+
+
+install_scheduler_routes(
+    app, controller=controller, monitor=schedule_monitor, require_admin=require_admin,
+    session_username=session_username, external_prefix=external_prefix,
+)
+
+install_console_routes(
+    app,
+    registry=REGISTRY,
+    controller=controller,
+    schedule_monitor=schedule_monitor,
+    is_port_open=is_port_open,
+    session_username=session_username,
+    require_full_access=require_full_access,
+    is_admin=lambda u: u == LOGIN_USERNAME,
+    can_toggle=can_toggle_services,
+    external_prefix=external_prefix,
+    limited_user=LIMITED_USER,
+)
+
+install_catalog_routes(
+    app,
+    require_full_access=require_full_access,
+    require_admin=require_admin,
+    can_toggle=can_toggle_services,
+    record_audit=_record_audit,
+)
+
+install_launch_routes(
+    app,
+    require_full_access=require_full_access,
+    require_admin=require_admin,
+    can_toggle=can_toggle_services,
+    record_audit=_record_audit,
+)
+
+install_inventory_routes(
+    app,
+    require_full_access=require_full_access,
+    require_admin=require_admin,
+    record_audit=_record_audit,
+)
+
+install_ads_routes(
+    app,
+    session_username=session_username,
+    require_full_access=require_full_access,
+    external_prefix=external_prefix,
+)
+
+install_ads_tools_routes(
+    app,
+    require_full_access=require_full_access,
+    record_audit=_record_audit,
+)
+
+app.state.ffc_store = default_ffc_store()
+install_ffc_routes(
+    app,
+    require_full_access=require_full_access,
+    require_admin=require_admin,
+    record_audit=_record_audit,
+    is_admin_fn=lambda u: u == LOGIN_USERNAME,
+    store_provider=lambda: app.state.ffc_store,
+)
+
+app.state.promotions_store = PromotionsStore(catalog_store=app.state.catalog_service.store)
+app.state.promotion_catalog_store = PromotionCatalogStore(catalog_store=app.state.catalog_service.store)
+install_promotions_routes(
+    app,
+    require_full_access=require_full_access,
+    store_provider=lambda: app.state.promotions_store,
+    catalog_store_provider=lambda: app.state.promotion_catalog_store,
+)
+
+install_notify_routes(
+    app,
+    require_full_access=require_full_access,
+    record_audit=_record_audit,
+)
+
+
 @app.get("/api/status")
 def status(request: Request):
     username = require_full_access(request)
@@ -954,10 +1067,11 @@ def schedules(request: Request):
 @app.post("/api/services/{service_id}/{action}", status_code=202)
 def control_service(service_id: str, action: str, request: Request):
     if action in {"start", "stop"}:
-        if not can_toggle_services(require_full_access(request)):
+        username = require_full_access(request)
+        if not can_toggle_services(username):
             raise HTTPException(403, "当前账号没有启停权限")
     else:
-        require_admin(request)
+        username = require_admin(request)
     origin = request.headers.get("origin")
     if request.headers.get("x-portal-control") != "1" or (origin and urlsplit(origin).hostname != request.url.hostname):
         raise HTTPException(403, "不允许跨站操作")
@@ -966,9 +1080,34 @@ def control_service(service_id: str, action: str, request: Request):
     try:
         controller.submit(service_id, action)
     except (RuntimeError, ValueError) as exc:
+        _record_audit(username, service_id, action, "rejected", str(exc))
         raise HTTPException(409, str(exc)) from None
+    _record_audit(username, service_id, action, "submitted")
     return {"accepted": True, "service_id": service_id, "action": action}
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=5000, reload=False)
+    import argparse
+
+    parser = argparse.ArgumentParser(description="AMZ Portal Server")
+    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--port", type=int, default=5000)
+    parser.add_argument(
+        "--reload",
+        action="store_true",
+        default=os.environ.get("PORTAL_RELOAD", "").strip().lower() in ("1", "true", "yes"),
+        help="Enable auto-reload when Python source files change",
+    )
+    args = parser.parse_args()
+    if args.reload:
+        uvicorn.run(
+            "portal:app",
+            host=args.host,
+            port=args.port,
+            reload=True,
+            reload_dirs=[str(Path(__file__).resolve().parent)],
+            reload_includes=["*.py"],
+            reload_excludes=[".test-runs/*", "data/*", "logs/*", "*.sqlite3*", "*.db*"],
+        )
+    else:
+        uvicorn.run(app, host=args.host, port=args.port, reload=False)

@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>星枢跨境中台 · Nexus Ops</title>
+<script>
+(() => {
+  const key = "amazon-portal-theme";
+  const root = document.documentElement;
+  function apply(value) {
+    const light = value === "light";
+    root.dataset.theme = light ? "light" : "dark";
+    root.style.colorScheme = root.dataset.theme;
+    const button = document.querySelector("[data-theme-toggle]");
+    if (button) {
+      button.title = light ? "切换到深色" : "切换到浅色";
+      button.setAttribute("aria-label", button.title);
+    }
+  }
+  function restore() {
+    try { apply(localStorage.getItem(key)); } catch (_) {}
+  }
+  restore();
+  document.addEventListener("DOMContentLoaded", () => {
+    apply(root.dataset.theme);
+    const btn = document.querySelector("[data-theme-toggle]");
+    if (btn) {
+      btn.addEventListener("click", () => {
+        apply(root.dataset.theme === "dark" ? "light" : "dark");
+        try { localStorage.setItem(key, root.dataset.theme); } catch (_) {}
+      });
+    }
+  });
+  window.addEventListener("storage", (event) => {
+    if (event.key === key || event.key === null) restore();
+  });
+  window.addEventListener("pageshow", (event) => { if (event.persisted) restore(); });
+})();
+</script>
+<link rel="stylesheet" href="static/console.css">
+<link rel="stylesheet" href="static/inventory.css">
+<link rel="stylesheet" href="static/carriers.css">
+<link rel="stylesheet" href="static/launch.css">
+<link rel="stylesheet" href="static/ads.css">
+<link rel="stylesheet" href="static/ffc.css">
+<link rel="stylesheet" href="static/ads_tools.css">
+<link rel="stylesheet" href="static/promotions.css">
+<link rel="stylesheet" href="static/settings.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+
+  <aside class="sidebar" id="sidebar" aria-label="主导航">
+    <div class="sidebar-brand">
+      <svg class="brand-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+        <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+        <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+        <path d="M14 17.5h7M17.5 14v7"></path>
+      </svg>
+      <div class="brand-text">
+        <div class="brand-name">星枢跨境中台</div>
+        <div class="brand-sub">Nexus Ops</div>
+      </div>
+    </div>
+
+    <div class="sidebar-scroll">
+      <div class="nav-group">
+        <div class="nav-group-label">工作台</div>
+        <button type="button" class="side-nav-item active" data-view="overview">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"></rect><rect x="14" y="3" width="7" height="5" rx="1"></rect><rect x="14" y="12" width="7" height="9" rx="1"></rect><rect x="3" y="16" width="7" height="5" rx="1"></rect></svg>
+          <span class="side-nav-label">总览</span>
+          <span class="side-nav-count" id="count-overview">0</span>
+        </button>
+        <button type="button" class="side-nav-item" data-view="launch">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"></path><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"></path><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"></path></svg>
+          <span class="side-nav-label">新品上新</span>
+          <span class="side-nav-count" id="count-launch">0</span>
+        </button>
+        <button type="button" class="side-nav-item" data-view="catalog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path><path d="m3.3 7 8.7 5 8.7-5M12 22V12"></path></svg>
+          <span class="side-nav-label">商品运营</span>
+          <span class="side-nav-count" id="count-catalog">0</span>
+        </button>
+        <div class="side-nav-branch" data-branch="inventory">
+          <button type="button" class="side-nav-item side-nav-parent" data-view="inventory" aria-expanded="false" aria-controls="submenu-inventory">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v11a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7"></path><path d="M21 7 12 3 3 7"></path><path d="M7 12h4v4H7zM14 12h3M14 16h3"></path></svg>
+            <span class="side-nav-label">库存管理</span>
+            <span class="side-nav-count" id="count-inventory">0</span>
+            <svg class="side-nav-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+          </button>
+          <div class="side-nav-submenu" id="submenu-inventory" hidden>
+            <button type="button" class="side-nav-subitem" data-view="inventory" data-subtab="overview">
+              <span class="side-nav-subdot" aria-hidden="true"></span>
+              <span class="side-nav-label">库存全景与库龄预警</span>
+            </button>
+            <button type="button" class="side-nav-subitem" data-view="inventory" data-subtab="restock">
+              <span class="side-nav-subdot" aria-hidden="true"></span>
+              <span class="side-nav-label">FBA 补货测算</span>
+            </button>
+            <button type="button" class="side-nav-subitem" data-view="inventory" data-subtab="storage_fees">
+              <span class="side-nav-subdot" aria-hidden="true"></span>
+              <span class="side-nav-label">月度仓储费与 UMSF</span>
+            </button>
+            <button type="button" class="side-nav-subitem" data-view="inventory" data-subtab="carriers">
+              <span class="side-nav-subdot" aria-hidden="true"></span>
+              <span class="side-nav-label">物流商</span>
+            </button>
+          </div>
+        </div>
+        <div class="side-nav-branch" data-branch="ads">
+          <button type="button" class="side-nav-item side-nav-parent" data-view="ads" aria-expanded="false" aria-controls="submenu-ads">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"></path><path d="m19 9-5 5-4-4-3 3"></path></svg>
+            <span class="side-nav-label">广告管理</span>
+            <span class="side-nav-count" id="count-ads">0</span>
+            <svg class="side-nav-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+          </button>
+          <div class="side-nav-submenu" id="submenu-ads" hidden>
+            <button type="button" class="side-nav-subitem" data-view="ads" data-subtab="funnel">
+              <span class="side-nav-subdot" aria-hidden="true"></span>
+              <span class="side-nav-label">广告漏斗分析</span>
+            </button>
+            <button type="button" class="side-nav-subitem" data-view="ads" data-subtab="ffc">
+              <span class="side-nav-subdot" aria-hidden="true"></span>
+              <span class="side-nav-label">全流域广告FFC</span>
+            </button>
+          </div>
+        </div>
+        <div class="side-nav-branch" data-branch="ads_tools">
+          <button type="button" class="side-nav-item side-nav-parent" data-view="ads_tools" aria-expanded="false" aria-controls="submenu-ads-tools">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg>
+            <span class="side-nav-label">广告工具</span>
+            <span class="side-nav-count" id="count-ads_tools">5</span>
+            <svg class="side-nav-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+          </button>
+          <div class="side-nav-submenu" id="submenu-ads-tools" hidden>
+            <button type="button" class="side-nav-subitem" data-view="ads_tools" data-subtab="campaign_lookup">
+              <span class="side-nav-subdot" aria-hidden="true"></span>
+              <span class="side-nav-label">广告活动 ID 查询</span>
+            </button>
+            <button type="button" class="side-nav-subitem" data-view="ads_tools" data-subtab="campaign_bidding">
+              <span class="side-nav-subdot" aria-hidden="true"></span>
+              <span class="side-nav-label">广告活动竞价策略</span>
+            </button>
+            <button type="button" class="side-nav-subitem" data-view="ads_tools" data-subtab="spv_status">
+              <span class="side-nav-subdot" aria-hidden="true"></span>
+              <span class="side-nav-label">SPV 状态查询</span>
+            </button>
+            <button type="button" class="side-nav-subitem" data-view="ads_tools" data-subtab="spv_batch_add">
+              <span class="side-nav-subdot" aria-hidden="true"></span>
+              <span class="side-nav-label">SPV 批量添加</span>
+            </button>
+            <button type="button" class="side-nav-subitem" data-view="ads_tools" data-subtab="creative_assets">
+              <span class="side-nav-subdot" aria-hidden="true"></span>
+              <span class="side-nav-label">创意素材管理</span>
+            </button>
+          </div>
+        </div>
+        <div class="side-nav-branch" data-branch="promotions">
+          <button type="button" class="side-nav-item side-nav-parent" data-view="promotions" aria-expanded="false" aria-controls="submenu-promotions">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><circle cx="7" cy="7" r="1.5"></circle></svg>
+            <span class="side-nav-label">促销管理</span>
+            <span class="side-nav-count" id="count-promotions">0</span>
+            <svg class="side-nav-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+          </button>
+          <div class="side-nav-submenu" id="submenu-promotions" hidden>
+            <button type="button" class="side-nav-subitem" data-view="promotions" data-subtab="btp">
+              <span class="side-nav-subdot" aria-hidden="true"></span>
+              <span class="side-nav-label">品牌定制</span>
+            </button>
+            <button type="button" class="side-nav-subitem" data-view="promotions" data-subtab="standard_coupon">
+              <span class="side-nav-subdot" aria-hidden="true"></span>
+              <span class="side-nav-label">Standard Coupon</span>
+            </button>
+            <button type="button" class="side-nav-subitem" data-view="promotions" data-subtab="best_deal">
+              <span class="side-nav-subdot" aria-hidden="true"></span>
+              <span class="side-nav-label">Best Deal</span>
+            </button>
+            <button type="button" class="side-nav-subitem" data-view="promotions" data-subtab="lightning_deal">
+              <span class="side-nav-subdot" aria-hidden="true"></span>
+              <span class="side-nav-label">Lightning Deal</span>
+            </button>
+            <button type="button" class="side-nav-subitem" data-view="promotions" data-subtab="fixed_price_discount">
+              <span class="side-nav-subdot" aria-hidden="true"></span>
+              <span class="side-nav-label">Fixed Price Discount</span>
+            </button>
+            <button type="button" class="side-nav-subitem" data-view="promotions" data-subtab="buy_x_get_y">
+              <span class="side-nav-subdot" aria-hidden="true"></span>
+              <span class="side-nav-label">Buy X, Get Y</span>
+            </button>
+          </div>
+        </div>
+        <button type="button" class="side-nav-item" data-view="store_data">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M3 5v14a9 3 0 0 0 18 0V5"></path><path d="M3 12a9 3 0 0 0 18 0"></path></svg>
+          <span class="side-nav-label">店铺授权数据</span>
+          <span class="side-nav-count" id="count-store_data">0</span>
+        </button>
+        <button type="button" class="side-nav-item" data-view="public_data">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14.5 14.5 0 0 1 0 18M12 3a14.5 14.5 0 0 0 0 18"></path></svg>
+          <span class="side-nav-label">第三方公共数据</span>
+          <span class="side-nav-count" id="count-public_data">0</span>
+        </button>
+        <button type="button" class="side-nav-item" data-view="apps">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 4.5v11L12 22l-9-4.5v-11z"></path><path d="M12 22v-9.5M21 6.5l-9 6-9-6"></path></svg>
+          <span class="side-nav-label">自研业务工具</span>
+          <span class="side-nav-count" id="count-apps">0</span>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-group-label">系统</div>
+        <button type="button" class="side-nav-item" data-view="audit">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><path d="M14 2v6h6M8 13h8M8 17h5"></path></svg>
+          <span class="side-nav-label">运维与审计</span>
+          <span class="side-nav-count" id="count-audit">0</span>
+        </button>
+        <button type="button" class="side-nav-item" data-view="roadmap">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h14"></path><circle cx="18" cy="12" r="2"></circle></svg>
+          <span class="side-nav-label">规划路线</span>
+          <span class="side-nav-count" id="count-roadmap">0</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="sidebar-footer">
+      <button type="button" class="side-nav-item sidebar-settings-btn" data-view="settings" id="sidebar-settings-btn" title="设置" aria-label="设置">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span class="side-nav-label">设置</span>
+      </button>
+      <div class="account-row">
+        <span class="account-name" title="__CURRENT_USERNAME__">__CURRENT_USERNAME__</span>
+        <span class="account-role">__ACCOUNT_ROLE__</span>
+      </div>
+      <div class="footer-links">
+        <!--scheduler-link-->
+        <a class="nav-btn" href="../">旧版首页</a>
+        <button type="button" class="nav-btn nav-btn-logout" id="logout-btn">退出</button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main-area">
+    <header class="toolbar">
+      <div class="toolbar-left">
+        <button type="button" class="menu-toggle" id="menu-toggle" aria-label="打开导航">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+        </button>
+        <button type="button" class="sidebar-collapse-btn" id="sidebar-collapse-btn" aria-label="收起导航栏" title="收起导航栏">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M9 4v16"></path></svg>
+        </button>
+        <h1 class="view-title" id="view-title">总览</h1>
+      </div>
+
+      <div class="world-clock-bar" id="world-clock-bar" aria-label="多站点实时时间">
+        <span class="clock-item"><span class="clock-label">北京</span><span class="clock-val tabular" data-tz="Asia/Shanghai">--:--:--</span></span>
+        <span class="clock-sep" aria-hidden="true">·</span>
+        <span class="clock-item"><span class="clock-label">美西</span><span class="clock-val tabular" data-tz="America/Los_Angeles">--:--:--</span></span>
+        <span class="clock-sep" aria-hidden="true">·</span>
+        <span class="clock-item"><span class="clock-label">英国</span><span class="clock-val tabular" data-tz="Europe/London">--:--:--</span></span>
+        <span class="clock-sep" aria-hidden="true">·</span>
+        <span class="clock-item"><span class="clock-label">德国</span><span class="clock-val tabular" data-tz="Europe/Berlin">--:--:--</span></span>
+      </div>
+
+      <div class="toolbar-right">
+        <div class="segmented" id="platform-filter" role="group" aria-label="平台筛选"></div>
+        <div class="segmented global-mkt-switcher" id="global-marketplace-filter" role="group" aria-label="全局站点切换"></div>
+        <a class="btn ads-popout-btn" id="ads-open-new-tab" href="../ads-funnel/?source=amazon_ads_api" target="_blank" rel="noopener" title="在新窗口打开广告漏斗分析" hidden>新窗口打开</a>
+        <div class="search-box">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+          <input type="search" id="search-input" placeholder="搜索项目、端口或 MCP…" aria-label="搜索项目">
+          <kbd class="kbd-hint" aria-hidden="true">/</kbd>
+        </div>
+        <button type="button" class="theme-toggle" data-theme-toggle aria-label="切换到浅色" title="切换到浅色">
+          <svg class="theme-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path></svg>
+          <svg class="theme-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6.25 6.25 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"></path></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="content-body" id="content-body"></main>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<dialog class="sku-dialog" id="sku-edit-dialog" aria-labelledby="sku-dialog-title">
+  <form method="dialog" class="sku-form" id="sku-edit-form">
+    <div class="sku-dialog-head">
+      <div>
+        <h3 id="sku-dialog-title">编辑 SKU 运营标签</h3>
+        <div class="sku-dialog-sub" id="sku-dialog-sub"></div>
+      </div>
+      <button type="button" class="btn" id="sku-dialog-cancel">取消</button>
+    </div>
+    <div class="sku-form-grid">
+      <label class="form-field form-field-full">
+        <span>生命周期</span>
+        <select name="lifecycle">
+          <option value="">未分类</option>
+          <option value="new">新品</option>
+          <option value="mature">成熟老品</option>
+          <option value="tail">尾部产品</option>
+          <option value="clearance">清仓</option>
+        </select>
+      </label>
+      <label class="form-field form-field-full">
+        <span>备注</span>
+        <input type="text" name="note" maxlength="512">
+      </label>
+    </div>
+    <div class="sku-dialog-actions">
+      <button type="submit" class="btn btn-solid" id="sku-dialog-save">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="sku-dialog launch-dialog" id="launch-project-dialog" aria-labelledby="launch-dialog-title">
+  <form method="dialog" class="sku-form" id="launch-project-form">
+    <div class="sku-dialog-head">
+      <div>
+        <h3 id="launch-dialog-title">新建新品上新项目</h3>
+        <div class="sku-dialog-sub" id="launch-dialog-sub">按《Amazon 新品上新工作流 Step 1–8》登记立项</div>
+      </div>
+      <button type="button" class="btn" id="launch-dialog-cancel">取消</button>
+    </div>
+    <div class="sku-form-grid">
+      <label class="form-field">
+        <span>工作流模式</span>
+        <select name="mode">
+          <option value="new_launch">新品上新（从 0 到 1）</option>
+          <option value="optimize_existing">现有商品优化完善</option>
+        </select>
+      </label>
+      <label class="form-field">
+        <span>产品代号 *</span>
+        <input type="text" name="code" required maxlength="32" placeholder="如 P01 / MODEL-A">
+      </label>
+      <label class="form-field">
+        <span>产品名称 *</span>
+        <input type="text" name="name" required maxlength="80" placeholder="如 产品中文名">
+      </label>
+      <label class="form-field">
+        <span>品牌</span>
+        <input type="text" name="brand" value="HowGo" maxlength="64">
+      </label>
+      <label class="form-field">
+        <span>目标店铺</span>
+        <input type="text" name="store_name" value="HowGo US" maxlength="64">
+      </label>
+      <label class="form-field">
+        <span>目标站点</span>
+        <select name="marketplace">
+          <option value="US">US (amazon.com)</option>
+          <option value="UK">UK (amazon.co.uk)</option>
+          <option value="DE">DE (amazon.de)</option>
+        </select>
+      </label>
+      <label class="form-field">
+        <span>文案语言</span>
+        <input type="text" name="language" value="en-US" maxlength="24">
+      </label>
+      <label class="form-field">
+        <span>履约方式</span>
+        <select name="fulfillment">
+          <option value="FBA">FBA</option>
+          <option value="FBM">FBM</option>
+        </select>
+      </label>
+      <label class="form-field">
+        <span>预计类目</span>
+        <input type="text" name="category" list="launch-category-presets" maxlength="128" placeholder="如 Pet Supplies / Home & Kitchen / Sports & Outdoors">
+        <datalist id="launch-category-presets">
+          <option value="Pet Supplies">
+          <option value="Home & Kitchen">
+          <option value="Sports & Outdoors">
+        </datalist>
+      </label>
+      <label class="form-field">
+        <span>变体主题</span>
+        <input type="text" name="variation_theme" maxlength="64" placeholder="如 Color / Size / Style">
+      </label>
+      <label class="form-field">
+        <span>负责人</span>
+        <input type="text" name="owner" maxlength="48" placeholder="负责人账号或姓名">
+      </label>
+      <label class="form-field">
+        <span>关联在库产品线</span>
+        <input type="text" name="linked_line" maxlength="32" placeholder="默认同产品代号">
+      </label>
+      <label class="form-field form-field-full">
+        <span>Dropbox 产品目录名</span>
+        <input type="text" name="folder" maxlength="120" placeholder="留空自动生成，如 22. 产品名">
+      </label>
+      <label class="form-field form-field-full launch-check-inline" id="launch-init-workspace-wrap">
+        <input type="checkbox" name="init_workspace" checked>
+        <span>自动初始化目录（图片/原图、主图、副图、A+/高清图片、批量上传）与标准 &lt;CODE&gt;.xlsx（含 上新资料表 + 26 列 SKU，不覆盖已有文件）</span>
+      </label>
+    </div>
+    <div class="sku-dialog-actions">
+      <button type="submit" class="btn btn-solid" id="launch-dialog-save">确认保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="sku-dialog launch-dialog" id="launch-import-dialog" aria-labelledby="launch-import-title">
+  <div class="sku-form">
+    <div class="sku-dialog-head">
+      <div>
+        <h3 id="launch-import-title">导入已有项目 / 优化现有商品</h3>
+        <div class="sku-dialog-sub">将现有产品目录或商品底表产品线纳入 Step 1–8 工作流</div>
+      </div>
+      <button type="button" class="btn" id="launch-import-cancel">关闭</button>
+    </div>
+    <div id="launch-import-body"></div>
+  </div>
+</dialog>
+
+<dialog class="sku-dialog launch-lightbox" id="launch-image-lightbox" aria-label="图片大图预览">
+  <div class="sku-form">
+    <div class="sku-dialog-head">
+      <div class="launch-head-title" id="launch-lightbox-title">图片预览</div>
+      <div class="row-actions">
+        <a class="btn btn-solid" id="launch-lightbox-download" href="#" download>下载原图</a>
+        <button type="button" class="btn" id="launch-lightbox-close">关闭</button>
+      </div>
+    </div>
+    <div class="launch-lightbox-body">
+      <img id="launch-lightbox-img" alt="产品图片预览">
+    </div>
+  </div>
+</dialog>
+
+<script src="static/carriers.js" defer></script>
+<script src="static/inventory.js" defer></script>
+<script src="static/catalog.js" defer></script>
+<script src="static/launch.js" defer></script>
+<script src="static/ffc.js" defer></script>
+<script src="static/ads.js" defer></script>
+<script src="static/ads_tools.js" defer></script>
+<script src="static/promotions_catalog.js" defer></script>
+<script src="static/promotions.js" defer></script>
+<script src="static/settings.js" defer></script>
+<script src="static/console.js" defer></script>
+</body>
+</html>
